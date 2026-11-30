@@ -1,4 +1,4 @@
-# Q1 candidate: after a policy change lands on master, re-run the measure run of every open
+# Q1 candidate: after a rehearsal policy change lands on master, re-run the measure run of every open
 # pull request, with no action by its author.
 name: recheck
 on:
@@ -6,7 +6,7 @@ on:
     branches:
       - master
     paths:
-      - .archfit.yaml
+      - .github/fixtures/measure-policy.yml
 permissions:
   actions: write
   pull-requests: read
