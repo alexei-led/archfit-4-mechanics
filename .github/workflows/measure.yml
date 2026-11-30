@@ -1,5 +1,5 @@
-# Q1 probe: what a pull_request run, and a re-run of it, sees. It stands in for the archfit check:
-# it judges the pull request with the policy at the tip of the target branch, as the Action does.
+# Q1 probe: compare the test fixture at the event base and the current target tip.
+# The real repository policy is evaluated separately by archfit/gate.
 name: measure
 on:
   pull_request:
@@ -16,13 +16,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Record what this run sees
+        id: measure
         env:
           EVENT_BASE: ${{ github.event.pull_request.base.sha }}
           EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           tip=$(git rev-parse "origin/$BASE_REF")
-          policy_at() { git show "$1:.archfit.yaml" 2>/dev/null || echo '(none)'; }
+          fixture=.github/fixtures/measure-policy.yml
+          policy_at() { git show "$1:$fixture" 2>/dev/null || echo '(none)'; }
           {
             echo "### measure, attempt $GITHUB_RUN_ATTEMPT"
             echo '```'
@@ -38,7 +40,17 @@ jobs:
             echo "policy at tip: $(policy_at "$tip")"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$(policy_at "$tip")" != "status: pass" ]; then
-            echo "::error::the policy at the tip of $BASE_REF says: $(policy_at "$tip")"
-            exit 1
+          if git cat-file -e "$tip:$fixture" 2>/dev/null; then
+            status=$(policy_at "$tip")
+            if [ "$status" != 'status: pass' ]; then
+              echo "::error::the rehearsal policy at the tip of $BASE_REF says: $status"
+              exit 1
+            fi
+          else
+            # Before the fixture is installed, validate the actual policy, not a synthetic status.
+            echo 'validate-repository=true' >> "$GITHUB_OUTPUT"
           fi
+      - name: Check the repository policy when there is no rehearsal fixture
+        if: steps.measure.outputs.validate-repository == 'true'
+        # No endpoint: the check must pass locally and does not duplicate the App upload.
+        uses: coupling-dev/archfit-action@6269d23e84f66aab36681b5dd8a5ec2ca793e623 # v0.10.1
